@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Stands in for Claude Code in e2e/hc_e2e.py: registers itself the way
+Claude does in $CLAUDE_CONFIG_DIR/sessions/<pid>.json, logs each launch, and
+exits 143 on SIGTERM as Claude does."""
+
+import json
+import os
+import signal
+import sys
+import time
+import uuid
+from pathlib import Path
+
+config = Path(os.environ["CLAUDE_CONFIG_DIR"])
+args = sys.argv[1:]
+session_id = args[args.index("--resume") + 1] if "--resume" in args else str(uuid.uuid4())
+stat = Path("/proc/self/stat").read_text()
+proc_start = stat[stat.rindex(")") + 2 :].split()[19]
+
+record = {"pid": os.getpid(), "sessionId": session_id, "cwd": os.getcwd(), "kind": "interactive",
+          "procStart": proc_start}
+(config / "sessions").mkdir(parents=True, exist_ok=True)
+(config / "sessions" / f"{os.getpid()}.json").write_text(json.dumps(record))
+with (config / "launches.jsonl").open("a") as log:
+    log.write(json.dumps({**record, "args": args}) + "\n")
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+print(f"fake claude {session_id[:8]} in {os.getcwd()}", flush=True)
+while True:
+    time.sleep(60)
